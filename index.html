@@ -348,6 +348,11 @@ function showInfo(c){
   $('uTitle').textContent = `${code}${u.typ?' · '+u.typ:''}`;
   let h=[['Phân khu',SUBZONE[code.slice(0,2)]],['Diện tích tim tường',u.dt!=null?`${u.dt} m²`:'—'],['Diện tích thông thủy',`${u.tt} m²`]]
     .map(([a,b])=>`<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('');
+  const total=q=>{ const i=I(q); return i.TT?q.v(i.TT):q.v(i.T)+q.v(i.KPBT); };
+  if(c.all){ // chỉ hiện tổng giá từng phương thức, chi tiết xem trên ảnh
+    h+=`<h3>Tổng giá (gồm VAT và KPBT)</h3>`+c.quotes.map(q=>`<div><span>${esc(q.m.label)}</span><span>${money(total(q))} đ</span></div>`).join('');
+    $('uInfo').innerHTML=h; return;
+  }
   for(const q of c.quotes){
     const v=q.v, i=I(q);
     const rows=[[q.t.col==='vay'?'Giá thanh toán vay (giá cơ sở)':'Giá TT chuẩn (giá cơ sở)',v(i.base)],['Giá sau CK chưa VAT',v(i.P)],['VAT tạm tính',v(i.VAT)],['Kinh phí bảo trì',v(i.KPBT)],['Tổng giá bao gồm VAT',v(i.T)]];
