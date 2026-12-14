@@ -103,9 +103,9 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
 </main>
 <div id="stage"></div>
 
-<script src="templates.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="ptg.js"></script>
 <script>
 {
 /* ================= CẤU HÌNH ================= */
@@ -140,7 +140,7 @@ const METHODS = {
   ],
 };
 const ALL = 'all';
-const TPL = window.PTG_TEMPLATES;
+let TPL = null, tplErr = null; // mẫu phiếu đọc từ file PTG trong thư mục ptg/
 
 /* ================= TIỆN ÍCH ================= */
 const $ = id => document.getElementById(id);
@@ -292,7 +292,10 @@ function sheetHTML(t, v){
       if(isAcc) st.push(text==='-'?'padding-right:1.6em':'padding-right:.55em');
       if(s.ind) st.push(`padding-left:${3+s.ind*9}px`);
       const span=(s.cs>1?` colspan="${s.cs}"`:'')+(s.rs>1?` rowspan="${s.rs}"`:'');
-      h+=`<td${span} class="${s.w?'':'nw'}" style="${st.join(';')}">${s.w?esc(text).replace(/\n/g,'<br>'):`<span class="sp">${esc(text)}</span>`}</td>`;
+      let inner = s.w?esc(text).replace(/\n/g,'<br>'):`<span class="sp">${esc(text)}</span>`;
+      if(c.rt && !inSet.has(c.a)) inner = c.rt.map(r=>{ const [rn,rs,rb,ri,rc,ru]=r.f;
+        return `<span style="font-size:${rs}pt;font-weight:${rb?700:400};font-style:${ri?'italic':'normal'}${ru?';text-decoration:underline':''}${rc&&rc.toUpperCase()!=='#000000'?';color:'+rc:''}">${esc(r.t).replace(/\n/g,'<br>')}</span>`; }).join('');
+      h+=`<td${span} class="${s.w||c.rt?'':'nw'}" style="${st.join(';')}">${inner}</td>`;
     }
     h+='</tr>';
   });
@@ -321,6 +324,7 @@ function showEmpty(status){
 }
 function update(){
   const z=$('zone').value, raw=$('code').value.trim();
+  if(!TPL){ setMsg(tplErr?'Lỗi đọc file PTG: '+tplErr:'Đang đọc file PTG…', tplErr?'err':''); return showEmpty(tplErr?'Lỗi file PTG':'Đang tải'); }
   if(!raw){ setMsg(''); return showEmpty('Nhập mã căn để bắt đầu'); }
   const code=normCode(raw);
   if(!code){ setMsg(''); return showEmpty('Nhập đủ mã căn, ví dụ A2.12.15'); }
@@ -397,12 +401,10 @@ $('bPng').addEventListener('click', async()=>{
 $('bXls').addEventListener('click', ()=>{ if(current) exportExcel(current).catch(e=>setMsg('Lỗi tạo Excel: '+e.message,'err')); });
 
 /* ================= EXCEL: điền vào chính file PTG ================= */
-const tplCache={};
 async function exportExcel(c){
   $('bXls').disabled=true;
   try{
-    if(!tplCache[c.z]){ const r=await fetch(`tpl_${c.z}.xlsx`); if(!r.ok) throw new Error('không tải được file mẫu'); tplCache[c.z]=await r.arrayBuffer(); }
-    const wb=new ExcelJS.Workbook(); await wb.xlsx.load(tplCache[c.z].slice(0));
+    const wb=new ExcelJS.Workbook(); await wb.xlsx.load(TPL[c.z]._buf.slice(0));
     const keep=new Set(c.quotes.map(q=>q.t.sheet));
     for(const ws of [...wb.worksheets]) if(ws.name!=='Data' && !keep.has(ws.name)) wb.removeWorksheet(ws.id);
     for(const q of c.quotes){
@@ -438,6 +440,7 @@ $('zone').addEventListener('change',()=>{ fillMethods(); fillCodes(); update(); 
 $('code').addEventListener('input',()=>later(250));
 for(const id of ['method','bl','dep']) $(id).addEventListener('change',update);
 for(const id of ['cus','agent','depAmt']) $(id).addEventListener('input',()=>later(600));
+loadPTG().then(t=>{ TPL=t; update(); }).catch(e=>{ tplErr=e.message; update(); });
 sync();
 setInterval(sync, SYNC_SECONDS*1000);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') sync(); });
