@@ -40,6 +40,18 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
 .pv h3{margin:0 0 8px}
 .pv img{width:100%;display:block;border:1px solid #ddd}
 .hint{font-size:13px;color:var(--muted);margin-top:4px}
+/* lọc căn */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.seg button{min-height:44px;font-size:15px;background:#fff;color:var(--brand);border:1px solid #dcc7cd}
+.seg button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.fgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}.fgrid .full{grid-column:1/-1}
+.fcount{margin:16px 0 6px;font-size:14px;color:var(--muted)}
+.flist{border-top:1px solid var(--line)}
+.fi{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.fi:active,.fi.on{background:var(--soft)}
+.fi b{font-size:16px}.fi small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
+.fi .pr{font-weight:800;color:var(--brand);white-space:nowrap;text-align:right;font-size:15px}
+.fi .pr small{font-weight:400}
 #stage{position:fixed;left:-20000px;top:0}
 /* bản sao sheet Excel */
 .xl{border-collapse:collapse;table-layout:fixed;background:#fff;font-family:"Times New Roman",Tinos,Times,serif;color:#000}
@@ -56,6 +68,23 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
 </header>
 <main>
   <div id="sync" class="sync">Đang đồng bộ giỏ hàng…</div>
+
+  <section class="card" id="filterCard">
+    <h2>Lọc căn</h2>
+    <div class="seg"><button id="fScopeZone" class="on">Phân khu đang chọn</button><button id="fScopeAll">Cả 4 phân khu</button></div>
+    <div class="fgrid">
+      <div><label for="fSub">Phân khu</label><select id="fSub"></select></div>
+      <div><label for="fType">Loại căn</label><select id="fType"></select></div>
+      <div class="full"><label for="fMethod">Tính giá theo</label><select id="fMethod"></select></div>
+      <div class="full"><label for="fSort">Sắp xếp</label><select id="fSort">
+        <option value="pa">Giá thấp → cao</option><option value="pd">Giá cao → thấp</option>
+        <option value="fa">Tầng thấp → cao</option><option value="fd">Tầng cao → thấp</option></select></div>
+    </div>
+    <div class="hint">Giá hiển thị = tổng giá theo PTG (gồm VAT và KPBT), theo lựa chọn "Không nhận bảo lãnh" ở phần báo giá bên dưới. Bấm vào 1 căn để ra phiếu.</div>
+    <div id="fCount" class="fcount"></div>
+    <div id="fList" class="flist"></div>
+    <button id="fMore" class="small" hidden>Xem thêm</button>
+  </section>
 
   <section class="card">
     <h2>Thông tin báo giá</h2>
@@ -94,6 +123,7 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
     <h2 id="uTitle">Thông tin căn hộ</h2>
     <div id="uInfo" class="rows"><div><span>Trạng thái</span><span>Nhập mã căn để bắt đầu</span></div></div>
   </section>
+
 
   <section class="card" id="previewCard" hidden>
     <h2>Phiếu tính giá xem trước</h2>
@@ -218,7 +248,7 @@ async function sync(){
   const d=new Date(); lastOk=`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   $('sync').className = failed.length ? 'sync err' : 'sync';
   $('sync').textContent = `Đã đồng bộ ${UNITS.size} căn · ${lastOk}` + (failed.length?` (lỗi: ${failed.join(', ')})`:'');
-  if(changed){ fillCodes(); update(); }
+  if(changed){ fillCodes(); update(); fillFilter(); runFilter(false); }
 }
 const sig = m => [...m.values()].map(u=>[u.code,u.dt,u.tt,u.vay,u.chuan].join('|')).sort().join(';');
 
@@ -431,16 +461,98 @@ async function exportExcel(c){
   } finally { $('bXls').disabled=false; }
 }
 
+
+/* ================= LỌC CĂN ================= */
+const GEN = [ // phương thức dùng chung khi lọc cả 4 phân khu
+  {key:'vay', label:'Vay (Lusso: tiến độ vay · Zenia/Risa: VP Bank)', map:{lusso:'vay', zr:'vp'}},
+  {key:'c18', label:'Tiến độ chuẩn 18 tháng', map:{lusso:'c18', zr:'c18'}},
+  {key:'s70', label:'Thanh toán trước hạn 70%', map:{lusso:'s70', zr:'s70'}},
+];
+const SUBS = {
+  lusso:[['lusso',"Lusso (Saigon + D'arte)"],['ls','Lusso Saigon'],['ld',"Lusso D'arte"]],
+  zr:[['zr','Zenia & Risa'],['ze','Zenia'],['ri','Risa']],
+  all:[['all','Tất cả 4 phân khu'],['lusso',"Lusso (Saigon + D'arte)"],['ze','Zenia'],['ri','Risa']],
+};
+const SUBPRE = {all:['A1','A2','B1','B2','A3','A4','B3','B4'], lusso:['A1','A2','B1','B2'], ls:['A1','A2'], ld:['B1','B2'], zr:['A3','A4','B3','B4'], ze:['B3','B4'], ri:['A3','A4']};
+let fAll=false, fShow=20, fRes=[], fSel=null;
+// gom tên loại căn: "2PN", "2 PN", "2 PN góc" → "2 PN"
+function typeKey(s){
+  const k=norm(s).replace(/goc/g,'').replace(/\s+/g,'').toUpperCase();
+  const m=k.match(/^(\d)PN(?:\+(\d)WC|(\+))?$/);
+  if(m) return {k:m[1]+'PN'+(m[3]||'')+(m[2]?'+'+m[2]+'WC':''), l:`${m[1]} PN${m[3]||''}${m[2]?` + ${m[2]} WC`:''}`};
+  const t=String(s||'').trim().replace(/\s+/g,' ');
+  return t ? {k, l:t.charAt(0).toUpperCase()+t.slice(1)} : {k:'', l:'(Chưa ghi loại)'};
+}
+function fillFilter(){
+  const scope=fAll?'all':$('zone').value;
+  $('fScopeZone').classList.toggle('on',!fAll); $('fScopeAll').classList.toggle('on',fAll);
+  const keepS=$('fSub').value, keepM=$('fMethod').value, keepT=$('fType').value;
+  $('fSub').innerHTML=SUBS[scope].map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
+  if(SUBS[scope].some(x=>x[0]===keepS)) $('fSub').value=keepS;
+  const ms = fAll ? GEN : METHODS[scope];
+  $('fMethod').innerHTML=ms.map(m=>`<option value="${m.key}">${esc(m.label)}</option>`).join('');
+  const fm=$('method').value;
+  if(ms.some(m=>m.key===keepM)) $('fMethod').value=keepM;
+  else if(ms.some(m=>m.key===fm)) $('fMethod').value=fm;
+  const pre=SUBPRE[$('fSub').value], types=new Map();
+  for(const u of UNITS.values()) if(pre.includes(u.code.slice(0,2))){ const t=typeKey(u.typ); if(!types.has(t.k)) types.set(t.k,t.l); }
+  const tl=[...types].sort((a,b)=>a[1].localeCompare(b[1],'vi',{numeric:true}));
+  $('fType').innerHTML=`<option value="*">Tất cả loại</option>`+tl.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
+  if(tl.some(x=>x[0]===keepT)) $('fType').value=keepT;
+}
+function methodFor(z){ const k=$('fMethod').value; return fAll ? GEN.find(g=>g.key===k).map[z] : k; }
+function runFilter(reset){
+  if(reset) fShow=20;
+  if(!TPL||!UNITS.size){ $('fCount').textContent=TPL?'Đang tải giỏ hàng…':(tplErr?'Lỗi đọc file PTG':'Đang đọc file PTG…'); $('fList').innerHTML=''; $('fMore').hidden=true; return; }
+  const pre=SUBPRE[$('fSub').value], ty=$('fType').value, bl=Number($('bl').value), dep=todaySerial();
+  const out=[]; let miss=0;
+  for(const u of UNITS.values()){
+    if(!pre.includes(u.code.slice(0,2))) continue;
+    if(ty!=='*' && typeKey(u.typ).k!==ty) continue;
+    const z=zoneOf(u.code), t=TPL[z][methodFor(z)], b=u[t.col];
+    if(u.tt==null||b==null){ miss++; continue; }
+    const v=evaluate(t,{cus:'',agent:'',code:u.code,dt:u.dt,tt:u.tt,base:b,bl,dep,deposit:50000000}), I=t.inputs;
+    out.push({u, z, floor:+u.code.slice(3,5), total: I.TT?v(I.TT):v(I.T)+v(I.KPBT)});
+  }
+  const so=$('fSort').value, d=so[1]==='d'?-1:1;
+  out.sort((a,b)=> (so[0]==='p' ? a.total-b.total : a.floor-b.floor || a.total-b.total)*d || a.u.code.localeCompare(b.u.code));
+  fRes=out;
+  $('fCount').textContent=`Tìm thấy ${out.length} căn`+(miss?` · ${miss} căn thiếu giá/diện tích nên không tính`:'');
+  $('fList').innerHTML=out.slice(0,fShow).map(r=>{ const u=r.u;
+    return `<div class="fi${u.code===fSel?' on':''}" data-c="${u.code}"><div><b>${u.code}</b><small>${esc(SUBZONE[u.code.slice(0,2)])} · ${esc(typeKey(u.typ).l)} · ${String(u.tt).replace('.',',')} m² · Tầng ${r.floor}</small></div><div class="pr">${(r.total/1e9).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} tỷ<small>${money(r.total)}</small></div></div>`; }).join('');
+  $('fMore').hidden = out.length<=fShow;
+  $('fMore').textContent=`Xem thêm (còn ${out.length-fShow} căn)`;
+}
+$('fScopeZone').addEventListener('click',()=>{ fAll=false; $('fSub').value=''; fillFilter(); runFilter(true); });
+$('fScopeAll').addEventListener('click',()=>{ fAll=true; $('fSub').value=''; fillFilter(); runFilter(true); });
+$('fSub').addEventListener('change',()=>{ fillFilter(); runFilter(true); });
+for(const id of ['fType','fMethod','fSort']) $(id).addEventListener('change',()=>runFilter(true));
+$('fMore').addEventListener('click',()=>{ fShow+=20; runFilter(false); });
+$('fList').addEventListener('click',e=>{
+  const it=e.target.closest('.fi'); if(!it) return;
+  const code=it.dataset.c, z=zoneOf(code);
+  fSel=code;
+  $('zone').value=z; fillMethods(); fillCodes();
+  $('method').value=methodFor(z);
+  $('code').value=code;
+  if(!fAll){ fillFilter(); }
+  runFilter(false);
+  update();
+  $('uTitle').closest('.card').scrollIntoView({behavior:'smooth',block:'start'});
+});
+
 /* ================= KHỞI ĐỘNG ================= */
 $('dep').value=todayStr();
 fillMethods();
 let t;
 const later=(ms)=>{ clearTimeout(t); t=setTimeout(update,ms); };
-$('zone').addEventListener('change',()=>{ fillMethods(); fillCodes(); update(); });
+$('zone').addEventListener('change',()=>{ fillMethods(); fillCodes(); update(); if(!fAll){ fillFilter(); runFilter(true); } });
 $('code').addEventListener('input',()=>later(250));
 for(const id of ['method','bl','dep']) $(id).addEventListener('change',update);
+$('bl').addEventListener('change',()=>runFilter(false));
 for(const id of ['cus','agent','depAmt']) $(id).addEventListener('input',()=>later(600));
-loadPTG().then(t=>{ TPL=t; update(); }).catch(e=>{ tplErr=e.message; update(); });
+fillFilter();
+loadPTG().then(t=>{ TPL=t; update(); runFilter(true); }).catch(e=>{ tplErr=e.message; update(); runFilter(true); });
 sync();
 setInterval(sync, SYNC_SECONDS*1000);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') sync(); });
