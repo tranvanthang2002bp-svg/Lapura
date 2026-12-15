@@ -385,7 +385,7 @@ function update(){
 }
 function showInfo(c){
   const {u,code}=c, I=q=>q.t.inputs;
-  $('uTitle').textContent = `${code}${u.typ?' · '+u.typ:''}`;
+  $('uTitle').textContent = `${code}${u.typ?' · '+typeKey(u.typ).l:''}`;
   let h=[['Phân khu',SUBZONE[code.slice(0,2)]],['Diện tích tim tường',m2(u.dt)],['Diện tích thông thủy',m2(u.tt)]]
     .map(([a,b])=>`<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('');
   const total=q=>{ const i=I(q); return i.TT?q.v(i.TT):q.v(i.T)+q.v(i.KPBT); };
@@ -486,7 +486,8 @@ const SUBS = [ // [mã, tên, các đầu mã căn]
 let fShow=20, fSel=null;
 // gom tên loại căn: "2PN", "2 PN", "2 PN góc" → "2 PN"
 function typeKey(s){
-  const k=norm(s).replace(/goc/g,'').replace(/\s+/g,'').toUpperCase();
+  let k=norm(s).replace(/goc/g,'').replace(/\s+/g,'').toUpperCase();
+  if(k==='RISA') k='1PN+'; // giỏ Risa ghi loại "RISA" = căn 1 PN+
   const m=k.match(/^(\d)PN(?:\+(\d)WC|(\+))?$/);
   if(m) return {k:m[1]+'PN'+(m[3]||'')+(m[2]?'+'+m[2]+'WC':''), l:`${m[1]} PN${m[3]||''}${m[2]?` + ${m[2]} WC`:''}`};
   const t=String(s||'').trim().replace(/\s+/g,' ');
