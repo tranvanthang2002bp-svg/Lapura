@@ -41,14 +41,18 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
 .pv img{width:100%;display:block;border:1px solid #ddd}
 .hint{font-size:13px;color:var(--muted);margin-top:4px}
 /* lọc căn */
-#fBox{margin:0;border:0;padding:0}
-#fBox summary{list-style:none;display:block;position:relative;padding:0 34px 0 0}
-#fBox summary::-webkit-details-marker{display:none}
-#fBox summary::after{content:"";position:absolute;right:6px;top:8px;width:11px;height:11px;border-right:3px solid var(--brand);border-bottom:3px solid var(--brand);transform:rotate(45deg);transition:transform .2s}
-#fBox[open] summary::after{transform:rotate(-135deg);top:14px}
-#fBox summary h2{margin:0}
+.fold,#fBox{margin:0;border:0;padding:0}
+.fold summary,#fBox summary{list-style:none;display:block;position:relative;padding:0 34px 0 0}
+.fold summary::-webkit-details-marker,#fBox summary::-webkit-details-marker{display:none}
+.fold summary::after,#fBox summary::after{content:"";position:absolute;right:6px;top:8px;width:11px;height:11px;border-right:3px solid var(--brand);border-bottom:3px solid var(--brand);transform:rotate(45deg);transition:transform .2s}
+.fold[open] summary::after,#fBox[open] summary::after{transform:rotate(-135deg);top:14px}
+.fold summary h2,#fBox summary h2{margin:0}
 .fsub{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-top:2px}
 .fgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}.fgrid .full{grid-column:1/-1}
+.links{display:grid;gap:8px}
+.links a{display:block;padding:12px 14px;border:1px solid #dcc7cd;border-radius:12px;color:var(--brand);font-weight:700;text-decoration:none;background:#fff}
+.links a:active{background:var(--soft)}
+.links a small{display:block;font-weight:400;color:var(--muted);font-size:13px}
 .fcount{margin:16px 0 6px;font-size:14px;color:var(--muted)}
 .flist{border-top:1px solid var(--line)}
 .fi{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -134,6 +138,19 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
     <h2>Phiếu tính giá xem trước</h2>
     <div id="preview"></div>
     <div class="hint">Trên điện thoại có thể nhấn giữ vào ảnh để lưu hoặc chia sẻ.</div>
+  </section>
+  <section class="card" id="docsCard">
+    <details id="dBox" class="fold">
+      <summary><h2>Tài liệu</h2><span class="fsub">File PTG và link giỏ hàng</span></summary>
+      <h3>Phiếu tính giá (file Excel)</h3>
+      <div id="dPtg" class="links"><span class="hint">Đang đọc file PTG…</span></div>
+      <h3>Giỏ hàng (Google Sheets)</h3>
+      <div class="links">
+        <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/1Xz5YYMsDSwOfF1bFzZiIoLttqOxfcBBpsYdf1CVNo_E/edit">GH3 – Giỏ hàng chung<small>Lusso Saigon · Lusso d'Arte · Risa · Zenia</small></a>
+        <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/1qCDSL3coQZhuqLbXhfUxOWT2RfE0kZV2XdWCZRCx2dA/edit">GH1 – Vietnamland<small>Chủ yếu căn Lusso</small></a>
+        <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/19s_AcwjdAun1vT5yzk8TLJa1kpJxMCGS/edit">GH2 – Pitaland<small>Chủ yếu căn Lusso</small></a>
+      </div>
+    </details>
   </section>
 </main>
 <div id="stage"></div>
@@ -552,6 +569,12 @@ $('fList').addEventListener('click',e=>{
   $('uTitle').closest('.card').scrollIntoView({behavior:'smooth',block:'start'});
 });
 
+function fillDocs(){
+  if(!TPL){ $('dPtg').innerHTML=`<span class="hint">${tplErr?'Lỗi đọc file PTG':'Đang đọc file PTG…'}</span>`; return; }
+  $('dPtg').innerHTML=Object.keys(ZONES).filter(z=>TPL[z]&&TPL[z]._file).map(z=>{ const f=TPL[z]._file;
+    return `<a href="ptg/${encodeURIComponent(f)}" download="${esc(f)}">PTG ${esc(ZONES[z].name)}<small>${esc(f)}</small></a>`; }).join('');
+}
+
 /* ================= KHỞI ĐỘNG ================= */
 $('dep').value=todayStr();
 fillMethods();
@@ -563,7 +586,7 @@ for(const id of ['method','bl','dep']) $(id).addEventListener('change',update);
 $('bl').addEventListener('change',()=>runFilter(false));
 for(const id of ['cus','agent','depAmt']) $(id).addEventListener('input',()=>later(600));
 fillFilter();
-loadPTG().then(t=>{ TPL=t; update(); runFilter(true); }).catch(e=>{ tplErr=e.message; update(); runFilter(true); });
+loadPTG().then(t=>{ TPL=t; update(); runFilter(true); fillDocs(); }).catch(e=>{ tplErr=e.message; update(); runFilter(true); fillDocs(); });
 sync();
 setInterval(sync, SYNC_SECONDS*1000);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') sync(); });
