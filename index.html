@@ -41,9 +41,13 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
 .pv img{width:100%;display:block;border:1px solid #ddd}
 .hint{font-size:13px;color:var(--muted);margin-top:4px}
 /* lọc căn */
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
-.seg button{min-height:44px;font-size:15px;background:#fff;color:var(--brand);border:1px solid #dcc7cd}
-.seg button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+#fBox{margin:0;border:0;padding:0}
+#fBox summary{list-style:none;display:block;position:relative;padding:0 34px 0 0}
+#fBox summary::-webkit-details-marker{display:none}
+#fBox summary::after{content:"";position:absolute;right:6px;top:8px;width:11px;height:11px;border-right:3px solid var(--brand);border-bottom:3px solid var(--brand);transform:rotate(45deg);transition:transform .2s}
+#fBox[open] summary::after{transform:rotate(-135deg);top:14px}
+#fBox summary h2{margin:0}
+.fsub{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-top:2px}
 .fgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}.fgrid .full{grid-column:1/-1}
 .fcount{margin:16px 0 6px;font-size:14px;color:var(--muted)}
 .flist{border-top:1px solid var(--line)}
@@ -70,20 +74,21 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
   <div id="sync" class="sync">Đang đồng bộ giỏ hàng…</div>
 
   <section class="card" id="filterCard">
-    <h2>Lọc căn</h2>
-    <div class="seg"><button id="fScopeZone" class="on">Phân khu đang chọn</button><button id="fScopeAll">Cả 4 phân khu</button></div>
-    <div class="fgrid">
-      <div><label for="fSub">Phân khu</label><select id="fSub"></select></div>
-      <div><label for="fType">Loại căn</label><select id="fType"></select></div>
-      <div class="full"><label for="fMethod">Tính giá theo</label><select id="fMethod"></select></div>
-      <div class="full"><label for="fSort">Sắp xếp</label><select id="fSort">
-        <option value="pa">Giá thấp → cao</option><option value="pd">Giá cao → thấp</option>
-        <option value="fa">Tầng thấp → cao</option><option value="fd">Tầng cao → thấp</option></select></div>
-    </div>
-    <div class="hint">Giá hiển thị = tổng giá theo PTG (gồm VAT và KPBT), theo lựa chọn "Không nhận bảo lãnh" ở phần báo giá bên dưới. Bấm vào 1 căn để ra phiếu.</div>
-    <div id="fCount" class="fcount"></div>
-    <div id="fList" class="flist"></div>
-    <button id="fMore" class="small" hidden>Xem thêm</button>
+    <details id="fBox">
+      <summary><h2>Lọc căn</h2><span class="fsub">Tìm căn theo phân khu, loại căn, giá, tầng</span></summary>
+      <div class="fgrid">
+        <div><label for="fSub">Phân khu</label><select id="fSub"></select></div>
+        <div><label for="fType">Loại căn</label><select id="fType" disabled></select></div>
+        <div class="full"><label for="fMethod">Tính giá theo</label><select id="fMethod"></select></div>
+        <div class="full"><label for="fSort">Sắp xếp</label><select id="fSort">
+          <option value="pa">Giá thấp → cao</option><option value="pd">Giá cao → thấp</option>
+          <option value="fa">Tầng thấp → cao</option><option value="fd">Tầng cao → thấp</option></select></div>
+      </div>
+      <div class="hint">Giá hiển thị = tổng giá theo PTG (gồm VAT và KPBT), theo lựa chọn "Không nhận bảo lãnh" ở phần báo giá bên dưới. Bấm vào 1 căn để ra phiếu.</div>
+      <div id="fCount" class="fcount"></div>
+      <div id="fList" class="flist"></div>
+      <button id="fMore" class="small" hidden>Xem thêm</button>
+    </details>
   </section>
 
   <section class="card">
@@ -178,6 +183,7 @@ const pad = n => String(n).padStart(2,'0');
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/\s+/g,' ').trim();
 const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const m2 = x => x==null ? '—' : String(x).replace('.',',')+' m²';
 const money = n => Math.round(n).toLocaleString('de-DE');
 const serialOf = (y,m,d) => Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000);
 const todaySerial = () => { const d=new Date(); return serialOf(d.getFullYear(),d.getMonth()+1,d.getDate()); };
@@ -380,7 +386,7 @@ function update(){
 function showInfo(c){
   const {u,code}=c, I=q=>q.t.inputs;
   $('uTitle').textContent = `${code}${u.typ?' · '+u.typ:''}`;
-  let h=[['Phân khu',SUBZONE[code.slice(0,2)]],['Diện tích tim tường',u.dt!=null?`${u.dt} m²`:'—'],['Diện tích thông thủy',`${u.tt} m²`]]
+  let h=[['Phân khu',SUBZONE[code.slice(0,2)]],['Diện tích tim tường',m2(u.dt)],['Diện tích thông thủy',m2(u.tt)]]
     .map(([a,b])=>`<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('');
   const total=q=>{ const i=I(q); return i.TT?q.v(i.TT):q.v(i.T)+q.v(i.KPBT); };
   if(c.all){ // chỉ hiện tổng giá từng phương thức, chi tiết xem trên ảnh
@@ -463,18 +469,21 @@ async function exportExcel(c){
 
 
 /* ================= LỌC CĂN ================= */
-const GEN = [ // phương thức dùng chung khi lọc cả 4 phân khu
+const GEN = [ // phương thức dùng chung khi lọc cả Lusso lẫn Zenia/Risa
   {key:'vay', label:'Vay (Lusso: tiến độ vay · Zenia/Risa: VP Bank)', map:{lusso:'vay', zr:'vp'}},
   {key:'c18', label:'Tiến độ chuẩn 18 tháng', map:{lusso:'c18', zr:'c18'}},
   {key:'s70', label:'Thanh toán trước hạn 70%', map:{lusso:'s70', zr:'s70'}},
 ];
-const SUBS = {
-  lusso:[['lusso',"Lusso (Saigon + D'arte)"],['ls','Lusso Saigon'],['ld',"Lusso D'arte"]],
-  zr:[['zr','Zenia & Risa'],['ze','Zenia'],['ri','Risa']],
-  all:[['all','Tất cả 4 phân khu'],['lusso',"Lusso (Saigon + D'arte)"],['ze','Zenia'],['ri','Risa']],
-};
-const SUBPRE = {all:['A1','A2','B1','B2','A3','A4','B3','B4'], lusso:['A1','A2','B1','B2'], ls:['A1','A2'], ld:['B1','B2'], zr:['A3','A4','B3','B4'], ze:['B3','B4'], ri:['A3','A4']};
-let fAll=false, fShow=20, fRes=[], fSel=null;
+const SUBS = [ // [mã, tên, các đầu mã căn]
+  ['lusso',"Lusso (Saigon + D'arte)",['A1','A2','B1','B2']],
+  ['ls','Lusso Saigon',['A1','A2']],
+  ['ld',"Lusso D'arte",['B1','B2']],
+  ['zr','Zenia & Risa',['A3','A4','B3','B4']],
+  ['ze','Zenia',['B3','B4']],
+  ['ri','Risa',['A3','A4']],
+  ['all','Cả 4 phân khu',['A1','A2','B1','B2','A3','A4','B3','B4']],
+];
+let fShow=20, fSel=null;
 // gom tên loại căn: "2PN", "2 PN", "2 PN góc" → "2 PN"
 function typeKey(s){
   const k=norm(s).replace(/goc/g,'').replace(/\s+/g,'').toUpperCase();
@@ -483,28 +492,33 @@ function typeKey(s){
   const t=String(s||'').trim().replace(/\s+/g,' ');
   return t ? {k, l:t.charAt(0).toUpperCase()+t.slice(1)} : {k:'', l:'(Chưa ghi loại)'};
 }
+const subPre = () => (SUBS.find(x=>x[0]===$('fSub').value)||[])[2];
+// phân khu lọc chỉ thuộc 1 PTG → dùng 4 PTTT của PTG đó; lẫn cả 2 → dùng 3 PTTT chung
+function fZone(){ const pre=subPre(); if(!pre) return null; const zs=new Set(pre.map(p=>zoneOf(p+'.01.01'))); return zs.size===1?[...zs][0]:'mix'; }
 function fillFilter(){
-  const scope=fAll?'all':$('zone').value;
-  $('fScopeZone').classList.toggle('on',!fAll); $('fScopeAll').classList.toggle('on',fAll);
   const keepS=$('fSub').value, keepM=$('fMethod').value, keepT=$('fType').value;
-  $('fSub').innerHTML=SUBS[scope].map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
-  if(SUBS[scope].some(x=>x[0]===keepS)) $('fSub').value=keepS;
-  const ms = fAll ? GEN : METHODS[scope];
+  $('fSub').innerHTML=`<option value="">— Chọn phân khu —</option>`+SUBS.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
+  $('fSub').value=keepS;
+  const fz=fZone(), ms = !fz||fz==='mix' ? GEN : METHODS[fz];
   $('fMethod').innerHTML=ms.map(m=>`<option value="${m.key}">${esc(m.label)}</option>`).join('');
   const fm=$('method').value;
   if(ms.some(m=>m.key===keepM)) $('fMethod').value=keepM;
   else if(ms.some(m=>m.key===fm)) $('fMethod').value=fm;
-  const pre=SUBPRE[$('fSub').value], types=new Map();
-  for(const u of UNITS.values()) if(pre.includes(u.code.slice(0,2))){ const t=typeKey(u.typ); if(!types.has(t.k)) types.set(t.k,t.l); }
+  const pre=subPre(), types=new Map();
+  if(pre) for(const u of UNITS.values()) if(pre.includes(u.code.slice(0,2))){ const t=typeKey(u.typ); if(!types.has(t.k)) types.set(t.k,t.l); }
   const tl=[...types].sort((a,b)=>a[1].localeCompare(b[1],'vi',{numeric:true}));
-  $('fType').innerHTML=`<option value="*">Tất cả loại</option>`+tl.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
-  if(tl.some(x=>x[0]===keepT)) $('fType').value=keepT;
+  $('fType').innerHTML=`<option value="">— Chọn loại căn —</option><option value="*">Tất cả loại</option>`+tl.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
+  $('fType').disabled=!pre;
+  if(keepT==='*'||tl.some(x=>x[0]===keepT)) $('fType').value=keepT;
 }
-function methodFor(z){ const k=$('fMethod').value; return fAll ? GEN.find(g=>g.key===k).map[z] : k; }
+function methodFor(z){ const k=$('fMethod').value; return fZone()==='mix' ? GEN.find(g=>g.key===k).map[z] : k; }
 function runFilter(reset){
   if(reset) fShow=20;
-  if(!TPL||!UNITS.size){ $('fCount').textContent=TPL?'Đang tải giỏ hàng…':(tplErr?'Lỗi đọc file PTG':'Đang đọc file PTG…'); $('fList').innerHTML=''; $('fMore').hidden=true; return; }
-  const pre=SUBPRE[$('fSub').value], ty=$('fType').value, bl=Number($('bl').value), dep=todaySerial();
+  const clear=t=>{ $('fCount').textContent=t; $('fList').innerHTML=''; $('fMore').hidden=true; };
+  if(!$('fSub').value) return clear('Chọn phân khu và loại căn để xem danh sách căn.');
+  if(!$('fType').value) return clear('Chọn loại căn (hoặc "Tất cả loại") để xem danh sách căn.');
+  if(!TPL||!UNITS.size) return clear(TPL?'Đang tải giỏ hàng…':(tplErr?'Lỗi đọc file PTG':'Đang đọc file PTG…'));
+  const pre=subPre(), ty=$('fType').value, bl=Number($('bl').value), dep=todaySerial();
   const out=[]; let miss=0;
   for(const u of UNITS.values()){
     if(!pre.includes(u.code.slice(0,2))) continue;
@@ -512,19 +526,16 @@ function runFilter(reset){
     const z=zoneOf(u.code), t=TPL[z][methodFor(z)], b=u[t.col];
     if(u.tt==null||b==null){ miss++; continue; }
     const v=evaluate(t,{cus:'',agent:'',code:u.code,dt:u.dt,tt:u.tt,base:b,bl,dep,deposit:50000000}), I=t.inputs;
-    out.push({u, z, floor:+u.code.slice(3,5), total: I.TT?v(I.TT):v(I.T)+v(I.KPBT)});
+    out.push({u, floor:+u.code.slice(3,5), total: I.TT?v(I.TT):v(I.T)+v(I.KPBT)});
   }
   const so=$('fSort').value, d=so[1]==='d'?-1:1;
   out.sort((a,b)=> (so[0]==='p' ? a.total-b.total : a.floor-b.floor || a.total-b.total)*d || a.u.code.localeCompare(b.u.code));
-  fRes=out;
   $('fCount').textContent=`Tìm thấy ${out.length} căn`+(miss?` · ${miss} căn thiếu giá/diện tích nên không tính`:'');
   $('fList').innerHTML=out.slice(0,fShow).map(r=>{ const u=r.u;
-    return `<div class="fi${u.code===fSel?' on':''}" data-c="${u.code}"><div><b>${u.code}</b><small>${esc(SUBZONE[u.code.slice(0,2)])} · ${esc(typeKey(u.typ).l)} · ${String(u.tt).replace('.',',')} m² · Tầng ${r.floor}</small></div><div class="pr">${(r.total/1e9).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} tỷ<small>${money(r.total)}</small></div></div>`; }).join('');
+    return `<div class="fi${u.code===fSel?' on':''}" data-c="${u.code}"><div><b>${u.code}</b><small>${esc(SUBZONE[u.code.slice(0,2)])} · ${esc(typeKey(u.typ).l)} · Tầng ${r.floor}</small><small>Tim tường ${m2(u.dt)} · TT ${m2(u.tt)}</small></div><div class="pr">${(r.total/1e9).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} tỷ<small>${money(r.total)}</small></div></div>`; }).join('');
   $('fMore').hidden = out.length<=fShow;
   $('fMore').textContent=`Xem thêm (còn ${out.length-fShow} căn)`;
 }
-$('fScopeZone').addEventListener('click',()=>{ fAll=false; $('fSub').value=''; fillFilter(); runFilter(true); });
-$('fScopeAll').addEventListener('click',()=>{ fAll=true; $('fSub').value=''; fillFilter(); runFilter(true); });
 $('fSub').addEventListener('change',()=>{ fillFilter(); runFilter(true); });
 for(const id of ['fType','fMethod','fSort']) $(id).addEventListener('change',()=>runFilter(true));
 $('fMore').addEventListener('click',()=>{ fShow+=20; runFilter(false); });
@@ -535,7 +546,6 @@ $('fList').addEventListener('click',e=>{
   $('zone').value=z; fillMethods(); fillCodes();
   $('method').value=methodFor(z);
   $('code').value=code;
-  if(!fAll){ fillFilter(); }
   runFilter(false);
   update();
   $('uTitle').closest('.card').scrollIntoView({behavior:'smooth',block:'start'});
@@ -546,7 +556,7 @@ $('dep').value=todayStr();
 fillMethods();
 let t;
 const later=(ms)=>{ clearTimeout(t); t=setTimeout(update,ms); };
-$('zone').addEventListener('change',()=>{ fillMethods(); fillCodes(); update(); if(!fAll){ fillFilter(); runFilter(true); } });
+$('zone').addEventListener('change',()=>{ fillMethods(); fillCodes(); update(); });
 $('code').addEventListener('input',()=>later(250));
 for(const id of ['method','bl','dep']) $(id).addEventListener('change',update);
 $('bl').addEventListener('change',()=>runFilter(false));
