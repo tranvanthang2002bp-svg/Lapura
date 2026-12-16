@@ -23,7 +23,7 @@ label{display:block;font-weight:600;font-size:15px;margin:14px 0 6px}
 select,input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1px solid #dcc7cd;border-radius:10px;background:#fff;color:var(--ink);min-height:48px}
 select:focus,input:focus{outline:2px solid var(--brand);outline-offset:1px}
 .msg{margin-top:8px;font-size:14px;font-weight:600}
-.msg.err{color:#b00020}.msg.ok{color:#1b7a3a}
+.msg.err{color:#b00020}.msg.warn{color:#9a5b00}.msg.ok{color:#1b7a3a}
 details{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
 summary{cursor:pointer;font-weight:600;color:var(--brand);padding:6px 0}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
@@ -123,7 +123,7 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
       </div>
     </details>
     <div class="btns">
-      <button id="bPng" disabled>Tải ảnh PNG</button>
+      <button id="bPng" disabled>Lưu ảnh</button>
       <button id="bXls" disabled>Tải Excel</button>
     </div>
   </section>
@@ -137,7 +137,8 @@ button.small{min-height:44px;font-size:15px;margin-top:8px}
   <section class="card" id="previewCard" hidden>
     <h2>Phiếu tính giá xem trước</h2>
     <div id="preview"></div>
-    <div class="hint">Trên điện thoại có thể nhấn giữ vào ảnh để lưu hoặc chia sẻ.</div>
+    <button id="bPng2" disabled>Lưu ảnh</button>
+    <div class="hint">Trên điện thoại: bấm "Lưu ảnh" rồi chọn "Lưu hình ảnh" để lưu các phiếu vào album một lần, hoặc nhấn giữ từng ảnh.</div>
   </section>
   <section class="card" id="docsCard">
     <details id="dBox" class="fold">
@@ -368,7 +369,8 @@ function fillCodes(){
   $('codes').innerHTML=[...UNITS.keys()].filter(c=>zoneOf(c)===z).sort().map(c=>`<option value="${c}">`).join('');
 }
 function setMsg(t,cls){ $('msg').textContent=t; $('msg').className='msg '+(cls||''); }
-function setButtons(on){ $('bPng').disabled=!on; $('bXls').disabled=!on; }
+function setButtons(on){ $('bPng').disabled=!on; $('bPng2').disabled=!on; $('bXls').disabled=!on;
+  $('bPng2').textContent = current&&current.quotes.length>1 ? `Lưu cả ${current.quotes.length} ảnh` : 'Lưu ảnh'; }
 function showEmpty(status){
   current=null; renderTok++; setButtons(false);
   $('uTitle').textContent='Thông tin căn hộ';
@@ -434,23 +436,37 @@ async function renderPreview(c){
       if(tok!==renderTok) return;
       q.png=canvas.toDataURL('image/png');
       const box=$('pv'+k); box.className='';
-      box.innerHTML=`<img alt="Phiếu tính giá ${esc(c.code)} – ${esc(q.m.label)}" src="${q.png}">`+(c.quotes.length>1?`<button class="small" data-k="${k}">Tải ảnh này</button>`:'');
+      box.innerHTML=`<img alt="Phiếu tính giá ${esc(c.code)} – ${esc(q.m.label)}" src="${q.png}">`+(c.quotes.length>1?`<button class="small" data-k="${k}">Lưu ảnh này</button>`:'');
     }catch(err){ if(tok!==renderTok) return; $('pv'+k).innerHTML=`<span class="msg err">Không tạo được ảnh: ${esc(err.message)}</span>`; }
   }
   $('stage').innerHTML='';
   if(tok===renderTok) setButtons(true);
 }
-$('preview').addEventListener('click',e=>{ const b=e.target.closest('button[data-k]'); if(b&&current) savePng(current.quotes[+b.dataset.k]); });
+$('preview').addEventListener('click',e=>{ const b=e.target.closest('button[data-k]'); if(b&&current) saveImages(b,[current.quotes[+b.dataset.k]]); });
 const fileName=(q,ext)=>`PTG_${current.code}_${q?q.m.file:'Ca4PTTT'}.${ext}`;
 function download(blob,name){
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),8000);
 }
 async function savePng(q){ if(q&&q.png) download(await (await fetch(q.png)).blob(), fileName(q,'png')); }
-$('bPng').addEventListener('click', async()=>{
-  if(!current) return;
-  for(const q of current.quotes){ await savePng(q); await new Promise(r=>setTimeout(r,700)); }
-});
+// ảnh (data URL) → File để chia sẻ
+function pngFile(q){ const b=atob(q.png.split(',')[1]), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return new File([u],fileName(q,'png'),{type:'image/png'}); }
+// Điện thoại: mở bảng Chia sẻ → "Lưu x hình ảnh" vào album một lần. Máy tính: tải từng ảnh.
+async function saveImages(btn, qs){
+  qs=qs.filter(q=>q&&q.png); if(!qs.length) return;
+  if(navigator.canShare){
+    const files=qs.map(pngFile);
+    if(navigator.canShare({files})){
+      try{ await navigator.share({files}); }
+      catch(e){ if(e.name!=='AbortError') setMsg('Không mở được bảng chia sẻ: '+e.message,'err'); }
+      return;
+    }
+  }
+  btn.disabled=true;
+  try{ for(const q of qs){ await savePng(q); await new Promise(r=>setTimeout(r,700)); } }
+  finally{ btn.disabled=false; }
+}
+for(const id of ['bPng','bPng2']) $(id).addEventListener('click', ()=>{ if(current) saveImages($(id), current.quotes); });
 $('bXls').addEventListener('click', ()=>{ if(current) exportExcel(current).catch(e=>setMsg('Lỗi tạo Excel: '+e.message,'err')); });
 
 /* ================= EXCEL: điền vào chính file PTG ================= */
